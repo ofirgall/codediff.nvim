@@ -428,6 +428,91 @@ describe("explorer viewed state", function()
     end)
   end)
 
+  describe("hunk_nav_crosses_files", function()
+    local navigation = require("codediff.ui.view.navigation")
+
+    -- server/a.go and server/c.go each get two hunks (lines 2 and 30)
+    local function two_hunk_repo()
+      repo.write_file(".github/pr-groups.json", vim.split(PR_GROUPS, "\n"))
+      repo.write_file("web/b.js", { "b" })
+      repo.write_file("server/a.go", lines("a", 40))
+      repo.write_file("server/c.go", lines("c", 40))
+      base = commit_all("base")
+      for _, f in ipairs({ { "server/a.go", "a" }, { "server/c.go", "c" } }) do
+        local l = lines(f[2], 40)
+        l[2], l[30] = "changed2", "changed30"
+        repo.write_file(f[1], l)
+      end
+      head = commit_all("head")
+    end
+
+    local function select(explorer, path)
+      explorer.on_file_select(file_node(explorer, path).data)
+      assert.is_true(vim.wait(10000, function()
+        return explorer.current_file_path == path and lifecycle.get_session(explorer.tabpage).stored_diff_result ~= nil
+      end, 50))
+      vim.wait(300)
+    end
+
+    local function mod_line(explorer)
+      local _, mod_win = lifecycle.get_windows(explorer.tabpage)
+      return vim.api.nvim_win_get_cursor(mod_win)[1]
+    end
+
+    local function focus_mod(explorer, line)
+      local _, mod_win = lifecycle.get_windows(explorer.tabpage)
+      vim.api.nvim_set_current_win(mod_win)
+      vim.api.nvim_win_set_cursor(mod_win, { line, 0 })
+    end
+
+    it("]c past the last hunk marks the file viewed and opens the next one", function()
+      config.options.diff.hunk_nav_crosses_files = true
+      two_hunk_repo()
+      local explorer = open(string.format("CodeDiff %s %s", base, head))
+      select(explorer, "server/a.go")
+
+      focus_mod(explorer, 2)
+      assert.is_true(navigation.next_hunk()) -- to line 30, same file
+      assert.equals("server/a.go", explorer.current_file_path)
+      assert.equals(30, mod_line(explorer))
+
+      assert.is_true(navigation.next_hunk()) -- past the last hunk
+      assert.is_true(file_node(explorer, "server/a.go").data.viewed)
+      assert.equals("server/c.go", explorer.current_file_path)
+      assert.is_true(vim.wait(5000, function()
+        return lifecycle.get_session(explorer.tabpage).stored_diff_result ~= nil and mod_line(explorer) == 2
+      end, 50))
+    end)
+
+    it("[c before the first hunk opens the previous file at its last hunk", function()
+      config.options.diff.hunk_nav_crosses_files = true
+      config.options.explorer.pr_review.skip_viewed = false
+      two_hunk_repo()
+      local explorer = open(string.format("CodeDiff %s %s", base, head))
+      select(explorer, "server/c.go")
+
+      focus_mod(explorer, 2)
+      assert.is_true(navigation.prev_hunk())
+      assert.equals("server/a.go", explorer.current_file_path)
+      assert.is_false(file_node(explorer, "server/c.go").data.viewed) -- going back does not mark viewed
+      assert.is_true(vim.wait(5000, function()
+        return lifecycle.get_session(explorer.tabpage).stored_diff_result ~= nil and mod_line(explorer) == 30
+      end, 50))
+    end)
+
+    it("keeps cycling within the file when off", function()
+      config.options.diff.hunk_nav_crosses_files = false
+      two_hunk_repo()
+      local explorer = open(string.format("CodeDiff %s %s", base, head))
+      select(explorer, "server/a.go")
+      focus_mod(explorer, 30)
+      assert.is_true(navigation.next_hunk())
+      assert.equals("server/a.go", explorer.current_file_path)
+      assert.equals(2, mod_line(explorer))
+      assert.is_false(file_node(explorer, "server/a.go").data.viewed)
+    end)
+  end)
+
   describe("auto-viewed defaults", function()
     it("starts lockfiles viewed, keeps an un-view across reopen, and honors auto_mark_viewed=false", function()
       grouped_repo()

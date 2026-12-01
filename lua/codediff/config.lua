@@ -40,6 +40,7 @@ M.defaults = {
     conflict_result_height = 30, -- Height of result buffer in bottom layout (percentage of total height)
     conflict_result_width_ratio = { 1, 1, 1 }, -- Width ratio for center layout panes {left, center, right} (e.g., {1, 2, 1} for wider result)
     cycle_next_hunk = true, -- Wrap around when navigating hunks (]c/[c): true = cycle, false = stop at first/last
+    hunk_nav_crosses_files = true, -- ]c on the last hunk opens the next file (marking the current one viewed in PR review), [c on the first hunk opens the previous file at its last hunk; takes precedence over cycle_next_hunk when an explorer/history panel is open
     cycle_next_file = true, -- Wrap around when navigating files (]f/[f): true = cycle, false = stop at first/last
     jump_to_first_change = true, -- Auto-scroll to first change when opening a diff: true = jump to first hunk, false = stay at same line
     highlight_priority = 100, -- Priority for line-level diff highlights (increase to override LSP highlights)

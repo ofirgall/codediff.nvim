@@ -409,6 +409,12 @@ Viewed state ~
       Skip viewed files (also inside collapsed groups, which are expanded to
       show the target) when `skip_viewed` is true. With every file viewed,
       "All files viewed" is shown and the current file stays.
+  `]c` / `[c`
+      Unless `diff.hunk_nav_crosses_files` is false, `]c` on the last hunk marks
+      the file viewed and moves on (next unviewed file, or the next file when
+      `next_on_viewed` is false), and `[c` on the first hunk opens the
+      previous file at its last hunk. Also works outside PR review (no
+      viewed marking there).
 
   Auto-viewed and Generated groups start viewed when `auto_mark_viewed` is
   true; un-viewing such a file sticks for that file diff.

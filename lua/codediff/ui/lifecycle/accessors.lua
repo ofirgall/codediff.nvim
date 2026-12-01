@@ -223,6 +223,16 @@ function M.update_diff_result(tabpage, diff_lines)
   end
 
   sess.stored_diff_result = diff_lines
+  -- One-shot hook armed by hunk navigation crossing into another file
+  local hook = sess.on_next_diff_result
+  if diff_lines and hook then
+    sess.on_next_diff_result = nil
+    if vim.uv.now() - hook.armed_at < 5000 then
+      vim.schedule(function()
+        hook.fn(diff_lines)
+      end)
+    end
+  end
   return true
 end
 

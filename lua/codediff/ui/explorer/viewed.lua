@@ -219,17 +219,24 @@ function M.toggle_node(explorer, node)
   M.set_viewed(explorer, files, any_unviewed)
 end
 
---- Toggle viewed on the file shown in the diff panes.
-function M.toggle_current(explorer)
+--- Tree node of the file shown in the diff panes (review mode only).
+function M.current_node(explorer)
   if not explorer or not explorer.review_ctx or not explorer.current_file_path then
-    return
+    return nil
   end
   local refresh = require("codediff.ui.explorer.refresh")
   for _, f in ipairs(refresh.get_all_files(explorer.tree, { include_collapsed = true })) do
     if f.data.path == explorer.current_file_path and f.data.group == explorer.current_file_group then
-      M.toggle_node(explorer, f.node)
-      return
+      return f.node
     end
+  end
+end
+
+--- Toggle viewed on the file shown in the diff panes.
+function M.toggle_current(explorer)
+  local node = M.current_node(explorer)
+  if node then
+    M.toggle_node(explorer, node)
   end
 end
 

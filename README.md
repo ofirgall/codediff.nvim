@@ -96,6 +96,7 @@ https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
       conflict_result_height = 30,         -- Height of result pane in bottom layout (% of total height)
       conflict_result_width_ratio = { 1, 1, 1 }, -- Width ratio for center layout panes {left, center, right} (e.g., {1, 2, 1} for wider result)
       cycle_next_hunk = true,             -- Wrap around when navigating hunks (]c/[c): false to stop at first/last
+      hunk_nav_crosses_files = true,      -- ]c past the last hunk opens the next file (marking it viewed in PR review), [c before the first opens the previous file at its last hunk
       cycle_next_file = true,             -- Wrap around when navigating files (]f/[f): false to stop at first/last
       jump_to_first_change = true,        -- Auto-scroll to first change when opening a diff: false to stay at same line
       highlight_priority = 100,           -- Priority for line-level diff highlights (increase to override LSP highlights)
@@ -397,6 +398,7 @@ In revision mode every changed file can be marked as viewed, which keeps track o
 - **Diff panes `<leader>v`** (`keymaps.view.toggle_viewed`): toggles the file you are looking at.
 - **Navigation**: `]f` / `[f` skip viewed files (including files inside collapsed groups, which are expanded to show the target) while `skip_viewed` is true. When every file is viewed, `All files viewed` is shown and the current file stays open.
 - **Next on viewed**: when the file shown in the diff panes gets marked viewed (`<leader>v`, or `v` on it or on its directory/group), the next unviewed file opens, wrapping around to earlier ones. Set `next_on_viewed = false` to stay on the file.
+- **Hunk navigation across files**: `]c` on the last hunk marks the file viewed and moves on (to the next unviewed file, or the next file when `next_on_viewed` is off), and `[c` on the first hunk opens the previous file at its last hunk. Set `diff.hunk_nav_crosses_files = false` to keep `]c` / `[c` within the file.
 - **Auto-viewed groups** (`autoViewed: true` and Generated) start viewed while `auto_mark_viewed` is true. Un-viewing such a file sticks for that file diff.
 - **Identity**: a file is viewed only while both sides of its diff are unchanged (it is keyed by path plus the old and new blob ids). A new commit that touches the file, or an edit to it when comparing against the working tree, makes it unviewed again; commits touching other files do not. State is shared by every review with the same file diff, whatever the revisions are called (`main...feature` and the two resolved SHAs).
 - **Storage**: one JSON file per repository under `stdpath("state")/codediff/viewed/` (named by a hash of the repo root), pruned after 90 days. If it cannot be read or written you get one warning and the review continues with in-memory state.

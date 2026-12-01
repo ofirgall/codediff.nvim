@@ -4,6 +4,72 @@ local M = {}
 local lifecycle = require("codediff.ui.lifecycle")
 local config = require("codediff.config")
 
+-- Put the cursor on the first/last hunk of the diff that was just loaded
+local function jump_to_edge_hunk(tabpage, which, diff_result)
+  local session = lifecycle.get_session(tabpage)
+  local changes = diff_result and diff_result.changes
+  if not session or not changes or #changes == 0 then
+    return
+  end
+  local win = session.modified_win
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  local i = which == "last" and #changes or 1
+  vim.api.nvim_set_current_win(win)
+  pcall(vim.api.nvim_win_set_cursor, win, { changes[i].modified.start_line, 0 })
+  vim.cmd("normal! zz")
+  vim.api.nvim_echo({ { "Moved File: ", "Title" }, { string.format("Hunk %d of %d", i, #changes), "None" } }, false, {})
+end
+
+local function current_file_key(panel_obj)
+  return tostring(panel_obj.current_file_path) .. "\0" .. tostring(panel_obj.current_file_group)
+end
+
+-- Past the last/first hunk with diff.hunk_nav_crosses_files: open the next/previous file.
+-- Going forward in PR review marks the current file viewed first.
+-- dir: 1 = next, -1 = previous. Returns true if handled.
+local function cross_to_file(tabpage, session, dir)
+  if not config.options.diff.hunk_nav_crosses_files then
+    return false
+  end
+  local panel_obj = lifecycle.get_explorer(tabpage)
+  if not panel_obj then
+    return false
+  end
+  local which = dir == 1 and "first" or "last"
+  session.on_next_diff_result = {
+    armed_at = vim.uv.now(),
+    fn = function(diff_result)
+      jump_to_edge_hunk(tabpage, which, diff_result)
+    end,
+  }
+  local before = current_file_key(panel_obj)
+
+  local moved = false
+  if dir == 1 and session.mode ~= "history" and panel_obj.review_ctx then
+    local viewed_ui = require("codediff.ui.explorer.viewed")
+    local node = viewed_ui.current_node(panel_obj)
+    if node and not node.data.viewed then
+      viewed_ui.set_viewed(panel_obj, { node }, true) -- may open the next unviewed file (next_on_viewed)
+      moved = current_file_key(panel_obj) ~= before
+    end
+  end
+  if not moved then
+    if dir == 1 then
+      M.next_file()
+    else
+      M.prev_file()
+    end
+  end
+
+  -- Explorer stayed on the same file (end of list, all viewed): drop the pending jump
+  if session.mode ~= "history" and current_file_key(panel_obj) == before then
+    session.on_next_diff_result = nil
+  end
+  return true
+end
+
 -- Navigate to next hunk in the current diff view
 -- Returns true if navigation succeeded, false otherwise
 function M.next_hunk()
@@ -15,7 +81,7 @@ function M.next_hunk()
 
   local diff_result = session.stored_diff_result
   if not diff_result.changes or #diff_result.changes == 0 then
-    return false
+    return cross_to_file(tabpage, session, 1)
   end
 
   local current_buf = vim.api.nvim_get_current_buf()
@@ -58,6 +124,10 @@ function M.next_hunk()
     end
   end
 
+  if cross_to_file(tabpage, session, 1) then
+    return true
+  end
+
   -- Wrap around to first hunk (if cycling enabled)
   if config.options.diff.cycle_next_hunk then
     local first_hunk = diff_result.changes[1]
@@ -83,7 +153,7 @@ function M.prev_hunk()
 
   local diff_result = session.stored_diff_result
   if not diff_result.changes or #diff_result.changes == 0 then
-    return false
+    return cross_to_file(tabpage, session, -1)
   end
 
   local current_buf = vim.api.nvim_get_current_buf()
@@ -125,6 +195,10 @@ function M.prev_hunk()
       vim.api.nvim_echo({ { string.format("Hunk %d of %d", i, #diff_result.changes), "None" } }, false, {})
       return true
     end
+  end
+
+  if cross_to_file(tabpage, session, -1) then
+    return true
   end
 
   -- Wrap around to last hunk (if cycling enabled)
